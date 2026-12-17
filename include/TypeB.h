@@ -3,9 +3,14 @@
 
 #include <array>
 
+/// Type B thermocouple polynomials.
+/// Temperature-to-voltage inputs: 0 to 700 °C; voltage-to-temperature inputs:
+/// 0.291 to 2.431 mV, as defined by the configured polynomial limits.
 struct TypeB
 {
+    /// Identifier returned by Thermocouple::Result::getName().
     static constexpr std::string_view NAME = "TypeB";
+    /// Polynomials converting Celsius temperatures to millivolts.
     struct [[maybe_unused]] TemperatureToVoltage
     {
         static constexpr Limits LIMITS{ 0.0, 700.0 };
@@ -21,6 +26,7 @@ struct TypeB
 
     };
 
+    /// Polynomial converting millivolts to Celsius temperature.
     struct [[maybe_unused]] VoltageToTemperature
     {
         static constexpr Limits LIMITS{ 0.291, 2.431 };

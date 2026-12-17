@@ -16,28 +16,43 @@
 
 namespace Helper
 {
+    /// Direction used to select a thermocouple conversion polynomial.
     enum class Conversion
     {
+        /// Convert a temperature in degrees Celsius to voltage in millivolts.
         Volt,
+        /// Convert voltage in millivolts to temperature in degrees Celsius.
         Temp
     };
 
+    /// Inclusive lower and upper input bounds for a conversion polynomial.
+    /// The units depend on the conversion direction: Celsius or millivolts.
     struct Limits
     {
+        /// Lowest accepted input value.
         double LOWER;
+        /// Highest accepted input value.
         double UPPER;
     };
 
+    /// Error reported when a conversion cannot produce a result.
     enum class ConversionError
     {
+        /// The finite input is outside the configured conversion limits.
         OutOfRange,
+        /// The input is NaN or infinite.
         InvalidInput
     };
 
 #if defined(__cpp_lib_expected) && __cplusplus >= 202302L
+    /// Conversion value or error; uses std::expected when available in C++23.
+    /// Test success with has_value() or operator bool; access the value with
+    /// value() or value_or(), and inspect a failure with error().
     template <typename T>
     using ConversionResult = std::expected<T, ConversionError>;
 #else
+    /// C++20-compatible conversion result with has_value(), value(), value_or(),
+    /// and error() accessors.
     template <typename T>
     class ConversionResult
     {
@@ -69,6 +84,8 @@ namespace Helper
     };
 #endif
 
+    /// Strongly typed value wrapper used to distinguish physical units.
+    /// Retrieve the wrapped value with operator().
     template <typename T>
     class NamedType
     {
@@ -148,65 +165,91 @@ namespace Helper
     } // namespace Math
 } // namespace Helper
 
+/// Temperature in degrees Celsius, the library's base temperature unit.
 struct Temperature : Helper::NamedType<double>
 {
     using Helper::NamedType<double>::NamedType;
 };
 
+/// Thermocouple voltage in millivolts, the library's base voltage unit.
 struct Voltage : Helper::NamedType<double>
 {
     using Helper::NamedType<double>::NamedType;
 };
 
+/// Temperature in degrees Celsius.
 struct Celsius : Helper::NamedType<double>
 {
     using Helper::NamedType<double>::NamedType;
 };
 
+/// Temperature in kelvins.
 struct Kelvin : Helper::NamedType<double>
 {
     using Helper::NamedType<double>::NamedType;
 };
 
+/// Temperature in degrees Fahrenheit.
 struct Fahrenheit : Helper::NamedType<double>
 {
     using Helper::NamedType<double>::NamedType;
 };
 
+/// Voltage in millivolts.
 struct Millivolt : Helper::NamedType<double>
 {
     using Helper::NamedType<double>::NamedType;
 };
 
+/// Convenience alias for the conversion-limit type.
 using Limits = Helper::Limits;
 
+/// Explicit conversions between the supported temperature and voltage units.
 namespace ThermocoupleUnits
 {
+    /// Convert a temperature from kelvins to degrees Celsius.
+    /// @param value Temperature in kelvins.
+    /// @return The same temperature in degrees Celsius.
     [[nodiscard]] constexpr Celsius toCelsius(Kelvin value) noexcept
     {
         return Celsius{ value() - 273.15 };
     }
 
+    /// Convert a temperature from degrees Celsius to kelvins.
+    /// @param value Temperature in degrees Celsius.
+    /// @return The same temperature in kelvins.
     [[nodiscard]] constexpr Kelvin toKelvin(Celsius value) noexcept
     {
         return Kelvin{ value() + 273.15 };
     }
 
+    /// Convert a temperature from degrees Fahrenheit to degrees Celsius.
+    /// @param value Temperature in degrees Fahrenheit.
+    /// @return The same temperature in degrees Celsius.
     [[nodiscard]] constexpr Celsius toCelsius(Fahrenheit value) noexcept
     {
         return Celsius{ (value() - 32.0) * 5.0 / 9.0 };
     }
 
+    /// Convert a temperature from degrees Celsius to degrees Fahrenheit.
+    /// @param value Temperature in degrees Celsius.
+    /// @return The same temperature in degrees Fahrenheit.
     [[nodiscard]] constexpr Fahrenheit toFahrenheit(Celsius value) noexcept
     {
         return Fahrenheit{ value() * 9.0 / 5.0 + 32.0 };
     }
 
+    /// Wrap a millivolt value as a voltage.
+    /// @param value Voltage in millivolts.
+    /// @return The same voltage as a Voltage value.
     [[nodiscard]] constexpr Voltage toVoltage(Millivolt value) noexcept
     {
         return Voltage{ value() };
     }
 
+    /// Wrap a voltage value as millivolts.
+    /// @param value Voltage in millivolts.
+    /// @return The same voltage as a Millivolt value.
     [[nodiscard]] constexpr Millivolt toMillivolt(Voltage value) noexcept
     {
         return Millivolt{ value() };

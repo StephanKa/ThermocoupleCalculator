@@ -1,0 +1,12 @@
+PROJECT_NAME           = ThermocoupleCalculator
+OUTPUT_DIRECTORY       = build/docs/doxygen
+INPUT                  = include
+FILE_PATTERNS          = *.h
+RECURSIVE              = YES
+EXTRACT_ALL            = NO
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_AS_ERROR          = YES

@@ -3,9 +3,14 @@
 
 #include <array>
 
+/// Type J thermocouple polynomials.
+/// Configured input ranges: -270 to 1200 °C for temperature-to-voltage and
+/// -8.095 to 42.91 mV for voltage-to-temperature.
 struct TypeJ
 {
+    /// Identifier returned by Thermocouple::Result::getName().
     static constexpr std::string_view NAME = "TypeJ";
+    /// Piecewise polynomials converting Celsius temperatures to millivolts.
     struct [[maybe_unused]] TemperatureToVoltage
     {
         struct Positive
@@ -38,6 +43,7 @@ struct TypeJ
         };
     };
 
+    /// Piecewise polynomials converting millivolts to Celsius temperature.
     struct [[maybe_unused]] VoltageToTemperature
     {
         struct Negative

@@ -3,9 +3,14 @@
 
 #include <array>
 
+/// Type S thermocouple polynomials.
+/// Configured input ranges: -50 to 1664.5 °C for temperature-to-voltage and
+/// -0.235 to 11.950 mV for voltage-to-temperature.
 struct TypeS
 {
+    /// Identifier returned by Thermocouple::Result::getName().
     static constexpr std::string_view NAME = "TypeS";
+    /// Piecewise polynomials converting Celsius temperatures to millivolts.
     struct [[maybe_unused]] TemperatureToVoltage
     {
         struct Positive
@@ -37,6 +42,7 @@ struct TypeS
         };
     };
 
+    /// Piecewise polynomials converting millivolts to Celsius temperature.
     struct [[maybe_unused]] VoltageToTemperature
     {
         struct Negative

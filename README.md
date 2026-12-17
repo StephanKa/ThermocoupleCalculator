@@ -81,17 +81,22 @@ auto result = Thermocouple::compensateColdJunction<TypeK>(
     Temperature{ 25.0 });
 ```
 
-## Supported ranges
+## Configured input ranges
+
+These are the limits currently enforced by the implementation, not a guarantee
+of NIST polynomial accuracy over the entire interval. In particular, the
+configured Type E voltage limits are much wider than the NIST inverse
+polynomial's applicable range; results outside that range are not validated.
 
 | Type | Temperature range (deg C) | Voltage range (mV) |
 |---|---:|---:|
-| B | 0 to 1820 | 0.291 to 2.431 |
-| E | -270 to 1000 | -8.825 to 76.373 |
-| J | -210 to 1200 | -8.095 to 69.553 |
-| K | -270 to 1372 | -5.891 to 54.886 |
-| N | -270 to 1300 | -4.345 to 47.502 |
-| R | -50 to 1768.1 | -0.226 to 21.103 |
-| S | -50 to 1768.1 | -0.235 to 17.536 |
+| B | 0 to 700 | 0.291 to 2.431 |
+| E | -270 to 1000 | -200 to 1000 |
+| J | -270 to 1200 | -8.095 to 42.91 |
+| K | -270 to 1372 | -5.891 to 20.644 |
+| N | -270 to 1300 | -3.99 to 20.613 |
+| R | -50 to 1664.5 | -0.226 to 13.228 |
+| S | -50 to 1664.5 | -0.235 to 11.950 |
 | T | -270 to 400 | -5.603 to 20.872 |
 
 Temperature or voltage values outside the selected range return a conversion error instead of
@@ -152,6 +157,28 @@ container configuration in `.devcontainer`.
 Optional formatting, workflow validation, and commit-message hooks are
 documented in [.githooks/README.md](.githooks/README.md). Hook installation is
 explicit and does not happen during configuration.
+
+### Documentation
+
+The documentation site combines Sphinx, Doxygen, and Mermaid diagrams. From the
+repository root, install Doxygen and run:
+
+```sh
+cmake -E make_directory build/docs/doxygen
+doxygen docs/Doxyfile
+uvx --from sphinx==9.1.1 --with-requirements docs/requirements.txt sphinx-build -n -W -b html docs build/docs/html
+```
+
+Serve the generated site locally to load Mermaid's JavaScript modules:
+
+```sh
+python docs/serve.py
+```
+
+Open `http://localhost:8000`. The documentation workflow checks pull requests
+and deploys the site from `master` when GitHub Pages is configured to use
+GitHub Actions as its source. Mermaid support is currently pinned to a 3.0
+prerelease that bundles its runtime with the site.
 
 ## To-Do
 - [ ] Make types configurable in CMake
