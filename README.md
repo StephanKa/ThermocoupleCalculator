@@ -9,6 +9,12 @@ This code will calculate thermo voltages from a given temperature for a defined 
 
 The code based on the coefficients of the NIST database
 
+Voltage-to-temperature conversions use approximate inverse polynomials. Some tests
+compare against temperatures interpolated from the reference tables in
+[NIST Monograph 175](https://doi.org/10.6028/NIST.MONO.175), with tolerances
+covering the inverse-function error bounds in Appendix A plus 0.005 °C for
+table interpolation and rounding.
+
 Supported thermocouple types are:
 
 - **[Type-B](https://srdata.nist.gov/its90/download/type_b.tab)**
