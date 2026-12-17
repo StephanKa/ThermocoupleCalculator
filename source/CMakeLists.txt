@@ -1,13 +1,9 @@
-# Generic test that uses conan libs
-FIND_PACKAGE(fmt REQUIRED)
-
 SET(PROJECT_NAME ThermocoupleCalculatorExample)
 ADD_EXECUTABLE(${PROJECT_NAME} main.cpp)
 TARGET_LINK_LIBRARIES(${PROJECT_NAME}
                       PRIVATE project_options
                       project_warnings
-                      ThermocoupleCalculator
-                      fmt::fmt-header-only)
+                      ThermocoupleCalculator)
 
 TARGET_INCLUDE_DIRECTORIES(${PROJECT_NAME} PRIVATE ../include)
 

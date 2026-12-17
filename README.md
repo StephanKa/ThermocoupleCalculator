@@ -25,21 +25,31 @@ Supported thermocouple types are:
 This example can be found under **source/main.cpp**
 
 ```c++
+#include "TypeConversion.h"
+
+#include <format>
+#include <iostream>
+#include <tuple>
+
 using namespace UnitLiterals;
 constexpr auto MILLI_VOLT = 4.096_mV;// 100 °C by TypeK
 
 int main()
 {
-    fmt::print("Input voltage: {0:.3f} mV\n", MILLI_VOLT());
+    std::cout << std::format("Input voltage: {0:.3f} mV\n", MILLI_VOLT());
     constexpr auto TEMP = Thermocouple::calculate<TypeK>(MILLI_VOLT);
-    if (TEMP) {
-        fmt::print("Temperature: {0:.2f} °C\n", TEMP.value());
+    if (!TEMP) {
+        std::cout << "Temperature: out of range\n";
+        return 1;
     }
+    std::cout << std::format("Temperature: {0:.2f} °C\n", TEMP.value());
+    const auto voltage = Thermocouple::calculate<TypeK>(Temperature{ TEMP.value() });
+    std::cout << std::format("Voltage: {0:.2f} mV\n", voltage.value_or(0.0));
 
     constexpr auto TEMPERATURES = Thermocouple::calculate<TypeK, TypeT, TypeB, TypeE, TypeJ, TypeN, TypeR, TypeS>(MILLI_VOLT);
     std::apply([](const auto&... temp) {
-        ((fmt::print("{1} Temperature: {0:.2f} °C\n",
-                     temp.getValue().value_or(0.0), temp.getName())),
+        ((std::cout << std::format("{1} Temperature: {0:.2f} °C\n",
+                                   temp.getValue().value_or(0.0), temp.getName())),
          ...);
     }, TEMPERATURES);
 
@@ -82,7 +92,7 @@ Temperature or voltage values outside the selected range return a conversion err
 a numeric sentinel. NaN and infinity values are invalid inputs.
 
 The build defaults to C++23 when supported. Override it with `-DCXX_STANDARD=20` or
-`-DCXX_STANDARD=23`.
+`-DCXX_STANDARD=23`. Building the example requires a standard library with `std::format` support.
 
 ## To-Do
 - [ ] Make types configurable in CMake
