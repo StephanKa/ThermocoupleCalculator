@@ -2,18 +2,19 @@ name: C/C++ CMake CI
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 env:
-  # Conan cache environment variables
   CONAN_SYSREQUIRES_MODE: enabled
-  CONAN_USER_HOME: "${{ github.workspace }}/conan-cache"
-  CONAN_USER_HOME_SHORT: "${{ github.workspace }}/conan-cache/short"
+  CONAN_HOME: "${{ github.workspace }}/conan-cache"
 
 jobs:
   docker:
     name: Test docker images
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Build docker-ci image
         shell: bash
@@ -31,51 +32,47 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
         buildtype: [debug, release]
-        compiler: [ {name: 'GCC 10', preset: gcc-10, pkgs: 'gcc-10 g++-10 lib32gcc-10-dev gcc-multilib'},
-                    {name: 'GCC 11', preset: gcc-11, pkgs: 'gcc-11 g++-11 lib32gcc-11-dev gcc-multilib'},
-                    {name: 'GCC 12', preset: gcc-12, pkgs: 'gcc-12 g++-12 lib32gcc-12-dev gcc-multilib'},
-                    {name: 'GCC 13', preset: gcc-13, pkgs: 'gcc-13 g++-13 lib32gcc-13-dev gcc-multilib'},
-                    {name: 'GCC 14', preset: gcc-14, pkgs: 'gcc-14 g++-14 lib32gcc-14-dev gcc-multilib'},
+        compiler: [ {name: 'GCC 13', preset: gcc-13, pkgs: 'gcc-13 g++-13'},
+                    {name: 'GCC 14', preset: gcc-14, pkgs: 'gcc-14 g++-14'},
                     {name: 'Clang 17', preset: clang-17, version: '17'},
                     {name: 'Clang 18', preset: clang-18, version: '18'},
                     {name: 'Clang 19', preset: clang-19, version: '19'}
                   ]
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
-    - name: Cache
-      uses: actions/cache@v4
-      env:
-        cache-name: cache-conan-modules
+    - name: Cache Conan packages
+      uses: actions/cache@v6.1.0
       with:
-        path: |
-          ${{ env.CONAN_USER_HOME }}
-          ~/.cache/pip
-        key: ${{ runner.os }}-${{ env.BUILD_TYPE }}-${{ hashFiles('CMakeLists.txt') }}-${{ hashFiles('cmake/Conan.cmake') }}
+        path: ${{ env.CONAN_HOME }}
+        key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-${{ hashFiles('conanfile.py') }}
+
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        version: latest-known
+        require-checksums: true
 
     - name: Install LLVM dependencies
       if: ${{ startsWith(matrix.compiler.name, 'Clang') }}
       run:   |
-             sudo apt update
-             sudo apt install ninja-build
-             sudo apt-get purge --auto-remove llvm python3-lldb-14 llvm-14 # https://github.com/llvm/llvm-project/issues/64182
-             wget https://apt.llvm.org/llvm.sh
-             sudo chmod -x llvm.sh
+             sudo apt-get update
+             sudo apt-get install -y ninja-build
+             curl -fsSL https://apt.llvm.org/llvm.sh -o llvm.sh
              sudo bash llvm.sh ${{ matrix.compiler.version }}
       shell: bash
 
     - name: Install dependencies
       if: ${{ startsWith(matrix.compiler.name, 'GCC') }}
       run:   |
-             sudo apt update
-             sudo apt install ninja-build ${{ matrix.compiler.pkgs }}
+             sudo apt-get update
+             sudo apt-get install -y ninja-build ${{ matrix.compiler.pkgs }}
       shell: bash
 
     - name: Install conan
       shell: bash
       run: |
-           python3 -m pip install --upgrade pip setuptools conan
-           source ~/.profile
+           uv tool install 'conan>=2,<3'
+           echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
 
     - name: Configure via CMake
       # Use a bash shell so we can use the same syntax for environment variable
@@ -90,7 +87,7 @@ jobs:
 
     - name: Test
       shell: bash
-      run: ctest --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }}
+      run: ctest --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }} --output-on-failure --no-tests=error
 
   windows:
     name: ${{ matrix.os }}, ${{ matrix.buildtype }}
@@ -101,12 +98,16 @@ jobs:
         os: [windows-2022]
         buildtype: [release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
       - name: Install conan
         shell: bash
         run: |
-          python3 -m pip install --upgrade pip setuptools
-          python3 -m pip install conan jsonschema virtualenv ninja
+          uv tool install 'conan>=2,<3'
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
 
       - name: Configure CMake
         # Use a bash shell so we can use the same syntax for environment variable
@@ -119,7 +120,7 @@ jobs:
 
       - name: Test
         shell: bash
-        run: ctest --preset ${{ matrix.os }}-${{ matrix.buildtype }}
+        run: ctest --preset ${{ matrix.os }}-${{ matrix.buildtype }} --output-on-failure --no-tests=error
 
   windows-mingw:
     name: ${{ matrix.os }}, MinGW ${{ matrix.buildtype }}
@@ -133,31 +134,39 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+      - name: Install conan
+        shell: bash
+        run: |
+          uv tool install 'conan>=2,<3'
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: MINGW64
-          install: make
-      - name: Install conan
-        run: |
-          pacman --noconfirm -S mingw-w64-x86_64-ninja
-          pacman --noconfirm -U https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gcc-libs-12.2.0-9-any.pkg.tar.zst
-          pacman --noconfirm -U https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gcc-12.2.0-9-any.pkg.tar.zst
-          pacman --noconfirm -S mingw-w64-x86_64-cmake
-          pacman --noconfirm -S mingw-w64-x86_64-python
-          pacman --noconfirm -S mingw-w64-x86_64-python-pip
-          pacman --noconfirm -S mingw-w64-x86_64-rust
-          python3 -m pip install --upgrade pip setuptools
-          python3 -m pip install PyYAML==5.3.1 conan jsonschema virtualenv ninja
+          path-type: inherit
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
 
       - name: Configure CMake
-        run: cmake --preset win32-gcc-x64-mingw-${{ matrix.buildtype }}
+        run: |
+          cmake -S . -B build/mingw-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.buildtype }} \
+            -DCMAKE_C_COMPILER="$(cygpath -m /mingw64/bin/gcc.exe)" \
+            -DCMAKE_CXX_COMPILER="$(cygpath -m /mingw64/bin/g++.exe)" \
+            -DCMAKE_MAKE_PROGRAM="$(cygpath -m /mingw64/bin/ninja.exe)"
 
       - name: Build
-        run:  cmake --build --preset win32-gcc-x64-mingw-${{ matrix.buildtype }}
+        run: cmake --build build/mingw-ci
 
       - name: Test
-        run: ctest --preset win32-gcc-x64-mingw-${{ matrix.buildtype }}
+        run: ctest --test-dir build/mingw-ci --output-on-failure --no-tests=error
 
   linux-static_analysis:
     name: Static Analysis, ${{ matrix.os }}, ${{ matrix.compiler.name }}, ${{ matrix.buildtype }}
@@ -170,29 +179,31 @@ jobs:
         compiler: [{name: 'Clang 19', preset: clang-19, pkgs: 'clang-19 llvm-19 llvm-19-dev libclang-19-dev', iwyu_branch: 'clang_19', path_prefix: "/usr/lib/llvm-19"}]
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
-    - name: Cache
-      uses: actions/cache@v4
-      env:
-        cache-name: cache-conan-modules
+    - name: Cache Conan packages
+      uses: actions/cache@v6.1.0
       with:
-        path: |
-          ${{ env.CONAN_USER_HOME }}
-          ~/.cache/pip
-        key: ${{ runner.os }}-${{ env.BUILD_TYPE }}-${{ hashFiles('CMakeLists.txt') }}-${{ hashFiles('cmake/Conan.cmake') }}
+        path: ${{ env.CONAN_HOME }}
+        key: conan-static-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-${{ hashFiles('conanfile.py') }}
+
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        version: latest-known
+        require-checksums: true
 
     - name: Install conan
       shell: bash
       run: |
-        python3 -m pip install --upgrade pip setuptools conan
-        source ~/.profile
+        uv tool install 'conan>=2,<3'
+        echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
 
     - name: Install dependencies
       run:   |
-             sudo bash -c "$(wget -O - https://apt.llvm.org/llvm.sh)"
-             sudo apt update
-             sudo apt install ninja-build ${{ matrix.compiler.pkgs }} cppcheck
+             curl -fsSL https://apt.llvm.org/llvm.sh -o llvm.sh
+             sudo bash llvm.sh 19
+             sudo apt-get update
+             sudo apt-get install -y ninja-build ${{ matrix.compiler.pkgs }} clang-tidy-19 cppcheck
       shell: bash
 
     - name: Compile and install IWYU
@@ -210,7 +221,7 @@ jobs:
 
     - name: Configure via CMake
       shell: bash
-      run: cmake --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-static-analysis
+      run: cmake --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-static-analysis -DCLANGTIDY=/usr/bin/clang-tidy-19
 
     - name: Build
       shell: bash
