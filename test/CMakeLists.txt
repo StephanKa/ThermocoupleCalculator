@@ -1,7 +1,7 @@
 INCLUDE(CTest)
 INCLUDE(Catch)
 
-ADD_EXECUTABLE(tests typeE-test.cpp typeB-test.cpp typeE-test.cpp typeJ-test.cpp typeK-test.cpp typeN-test.cpp typeR-test.cpp typeS-test.cpp typeT-test.cpp)
+ADD_EXECUTABLE(tests core-test.cpp typeE-test.cpp typeB-test.cpp typeJ-test.cpp typeK-test.cpp typeN-test.cpp typeR-test.cpp typeS-test.cpp typeT-test.cpp)
 TARGET_LINK_LIBRARIES(tests PRIVATE project_warnings project_options Catch2::Catch2WithMain)
 TARGET_INCLUDE_DIRECTORIES(tests PRIVATE ../include)
 

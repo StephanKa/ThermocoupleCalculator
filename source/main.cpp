@@ -6,20 +6,7 @@
 namespace {
 using namespace UnitLiterals;
 constexpr auto MILLI_VOLT = 4.096_mV;// 100 °C by TypeK
-
-struct Result
-{
-    double value;
-    std::string_view name;
-};
-
 }// namespace
-
-template<typename Tuple>
-[[nodiscard]] constexpr auto convertTupleToArray(Tuple &&t)
-{
-    return std::apply([](auto... n) { return std::array{ Result{ .value=n.value, .name=n.getName() }... }; }, t);
-}
 
 int main()
 {
@@ -27,12 +14,22 @@ int main()
 
     // only one type given
     constexpr auto TEMP = Thermocouple::calculate<TypeK>(MILLI_VOLT);
-    fmt::print("Temperature: {0:.2f} °C\nVoltage: {1:.2f} mV\n", TEMP, Thermocouple::calculate<TypeK>(Temperature{ TEMP }));
+    if (!TEMP)
+    {
+        fmt::print("Temperature: out of range\n");
+        return 1;
+    }
+    fmt::print("Temperature: {0:.2f} °C\n", TEMP.value());
+    const auto voltage = Thermocouple::calculate<TypeK>(Temperature{ TEMP.value() });
+    fmt::print("Voltage: {0:.2f} mV\n", voltage.value_or(0.0));
 
     constexpr auto TEMPERATURES = Thermocouple::calculate<TypeK, TypeT, TypeB, TypeE, TypeJ, TypeN, TypeR, TypeS>(MILLI_VOLT);
-    for (const auto &temp : convertTupleToArray(TEMPERATURES)) {
-        fmt::print("{1} Temperature: {0:.2f} °C\n", temp.value, temp.name);
-    }
+    std::apply([](const auto&... temp) {
+        ((fmt::print("{1} Temperature: {0:.2f} °C\n",
+                     temp.getValue().value_or(0.0),
+                     temp.getName())),
+         ...);
+    }, TEMPERATURES);
 
     return 0;
 }

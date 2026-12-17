@@ -7,7 +7,7 @@ PROJECT(ThermocoupleCalculator CXX)
 SET(CMAKE_BUILD_PARALLEL_LEVEL 8)
 
 IF(NOT DEFINED CXX_STANDARD)
-    SET(CMAKE_CXX_STANDARD 20)
+    SET(CMAKE_CXX_STANDARD 23)
 ELSE()
     SET(CMAKE_CXX_STANDARD ${CXX_STANDARD})
 ENDIF()
@@ -29,6 +29,12 @@ ENDIF()
 
 # Link this 'library' to use the warnings specified in CompilerWarnings.cmake
 ADD_LIBRARY(project_warnings INTERFACE)
+ADD_LIBRARY(ThermocoupleCalculator INTERFACE)
+ADD_LIBRARY(ThermocoupleCalculator::ThermocoupleCalculator ALIAS ThermocoupleCalculator)
+TARGET_COMPILE_FEATURES(ThermocoupleCalculator INTERFACE cxx_std_${CMAKE_CXX_STANDARD})
+TARGET_INCLUDE_DIRECTORIES(ThermocoupleCalculator INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>)
 
 # enable cache system
 INCLUDE(cmake/Cache.cmake)
@@ -73,6 +79,26 @@ IF(ENABLE_TESTING)
 ENDIF()
 
 ADD_SUBDIRECTORY(source)
+
+INCLUDE(CMakePackageConfigHelpers)
+WRITE_BASIC_PACKAGE_VERSION_FILE(
+        "${CMAKE_CURRENT_BINARY_DIR}/ThermocoupleCalculatorConfigVersion.cmake"
+        COMPATIBILITY SameMajorVersion)
+CONFIGURE_PACKAGE_CONFIG_FILE(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ThermocoupleCalculatorConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/ThermocoupleCalculatorConfig.cmake"
+        INSTALL_DESTINATION lib/cmake/ThermocoupleCalculator)
+INSTALL(TARGETS ThermocoupleCalculator project_options project_warnings
+        EXPORT ThermocoupleCalculatorTargets)
+INSTALL(DIRECTORY include/ DESTINATION include)
+INSTALL(EXPORT ThermocoupleCalculatorTargets
+        FILE ThermocoupleCalculatorTargets.cmake
+        NAMESPACE ThermocoupleCalculator::
+        DESTINATION lib/cmake/ThermocoupleCalculator)
+INSTALL(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/ThermocoupleCalculatorConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/ThermocoupleCalculatorConfigVersion.cmake"
+        DESTINATION lib/cmake/ThermocoupleCalculator)
 
 OPTION(ENABLE_UNITY "Enable Unity builds of projects" OFF)
 IF(ENABLE_UNITY)

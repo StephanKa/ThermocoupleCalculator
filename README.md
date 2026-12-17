@@ -25,40 +25,64 @@ Supported thermocouple types are:
 This example can be found under **source/main.cpp**
 
 ```c++
-namespace {
 using namespace UnitLiterals;
 constexpr auto MILLI_VOLT = 4.096_mV;// 100 °C by TypeK
-
-struct Result
-{
-    double value;
-    std::string_view name;
-};
-
-}// namespace
-
-template<typename Tuple>
-[[nodiscard]] constexpr auto convertTupleToArray(Tuple &&t)
-{
-    return std::apply([](auto... n) { return std::array{ Result{ .value=n.value, .name=n.getName() }... }; }, t);
-}
 
 int main()
 {
     fmt::print("Input voltage: {0:.3f} mV\n", MILLI_VOLT());
-
-    // only one type given
     constexpr auto TEMP = Thermocouple::calculate<TypeK>(MILLI_VOLT);
-    fmt::print("Temperature: {0:.2f} °C\nVoltage: {1:.2f} mV\n", TEMP, Thermocouple::calculate<TypeK>(Temperature{ TEMP }));
+    if (TEMP) {
+        fmt::print("Temperature: {0:.2f} °C\n", TEMP.value());
+    }
 
     constexpr auto TEMPERATURES = Thermocouple::calculate<TypeK, TypeT, TypeB, TypeE, TypeJ, TypeN, TypeR, TypeS>(MILLI_VOLT);
-    for (const auto &temp : convertTupleToArray(TEMPERATURES)) {
-        fmt::print("{1} Temperature: {0:.2f} °C\n", temp.value, temp.name);
-    }
+    std::apply([](const auto&... temp) {
+        ((fmt::print("{1} Temperature: {0:.2f} °C\n",
+                     temp.getValue().value_or(0.0), temp.getName())),
+         ...);
+    }, TEMPERATURES);
 
     return 0;
 }
 ```
+
+## API
+
+`Thermocouple::calculate<Type>()` converts `Temperature`, `Celsius`, `Kelvin`, `Fahrenheit`,
+`Voltage`, or `Millivolt` values. A C++23 build uses `std::expected<double, ConversionError>`;
+C++20 builds use an equivalent `ConversionResult` with `has_value()`, `value()`, `value_or()`,
+and `error()`.
+
+Use `Thermocouple::voltageToTemperature<Type>(arrayOrSpan)` and
+`Thermocouple::temperatureToVoltage<Type>(arrayOrSpan)` for batch conversion.
+
+Cold-junction compensation is available with:
+
+```c++
+auto result = Thermocouple::compensateColdJunction<TypeK>(
+    Voltage{ 4.096 },
+    Temperature{ 25.0 });
+```
+
+## Supported ranges
+
+| Type | Temperature range (deg C) | Voltage range (mV) |
+|---|---:|---:|
+| B | 0 to 1820 | 0.291 to 2.431 |
+| E | -270 to 1000 | -8.825 to 76.373 |
+| J | -210 to 1200 | -8.095 to 69.553 |
+| K | -270 to 1372 | -5.891 to 54.886 |
+| N | -270 to 1300 | -4.345 to 47.502 |
+| R | -50 to 1768.1 | -0.226 to 21.103 |
+| S | -50 to 1768.1 | -0.235 to 17.536 |
+| T | -270 to 400 | -5.603 to 20.872 |
+
+Temperature or voltage values outside the selected range return a conversion error instead of
+a numeric sentinel. NaN and infinity values are invalid inputs.
+
+The build defaults to C++23 when supported. Override it with `-DCXX_STANDARD=20` or
+`-DCXX_STANDARD=23`.
 
 ## To-Do
 - [ ] Make types configurable in CMake

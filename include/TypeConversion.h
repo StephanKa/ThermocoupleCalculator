@@ -1,4 +1,7 @@
 #pragma once
+
+#include "VoltageTemperatureConversion.h"
+
 #include <TypeB.h>
 #include <TypeE.h>
 #include <TypeJ.h>
@@ -7,67 +10,82 @@
 #include <TypeR.h>
 #include <TypeS.h>
 #include <TypeT.h>
-#include <functional>
+#include <array>
+#include <span>
 #include <tuple>
+#include <type_traits>
+#include <vector>
 
 namespace Thermocouple
 {
-    template <typename T, typename ValueType>
+    template <typename T, typename ValueType = Helper::ConversionResult<double>>
     struct Result
     {
         using Type = T;
         ValueType value;
 
-        consteval auto getValue() const noexcept
+        [[nodiscard]] constexpr const ValueType& getValue() const noexcept
         {
             return value;
         }
 
-        consteval auto getName() const noexcept
+        [[nodiscard]] constexpr std::string_view getName() const noexcept
         {
             return Type::NAME;
         }
     };
-
-    template <class T, class>
-    using hook = T;
-} // namespace Thermocouple
+}
 
 namespace Internal
 {
-    template <Helper::Conversion Target, typename T>
-    [[nodiscard]] constexpr auto calculate(const auto& value)
+    template <typename T, Helper::Conversion Target>
+    [[nodiscard]] constexpr Helper::ConversionResult<double> calculate(const auto& value)
     {
-        if constexpr (std::is_same_v<T, TypeB> && (Target == Helper::Conversion::Temp))
+        if constexpr (Target == Helper::Conversion::Temp)
         {
-            return T::VoltageToTemperature::calculate(value);
-        }
-        else if constexpr ((std::is_same_v<T, TypeK> || std::is_same_v<T, TypeB>) &&
-            (Target == Helper::Conversion::Volt))
-        {
-            return T::TemperatureToVoltage::calculate(value);
+            return conversion<typename T::VoltageToTemperature, Target>(value);
         }
         else
         {
-            if constexpr (Target == Helper::Conversion::Temp)
-            {
-                return conversion<typename T::VoltageToTemperature, Target>(value);
-            }
-            else
-            {
-                return conversion<typename T::TemperatureToVoltage, Target>(value);
-            }
+            return conversion<typename T::TemperatureToVoltage, Target>(value);
         }
     }
 
-    template <typename T, Helper::Conversion ConversionTarget, size_t SIZE>
-    [[nodiscard]] constexpr auto conversion(const std::array<double, SIZE>& values)
+    template <typename T, Helper::Conversion Target, std::size_t Size>
+    [[nodiscard]] constexpr std::array<Helper::ConversionResult<double>, Size>
+    conversion(const std::array<double, Size>& values)
     {
-        decltype(values) result;
-        size_t index = 0;
-        for (const auto& val : values, ++index)
+        std::array<Helper::ConversionResult<double>, Size> result{};
+        for (std::size_t index = 0; index < Size; ++index)
         {
-            result[index] = calculate<T, ConversionTarget>(val);
+            if constexpr (Target == Helper::Conversion::Temp)
+            {
+                result[index] = calculate<T, Target>(Voltage{ values[index] });
+            }
+            else
+            {
+                result[index] = calculate<T, Target>(Temperature{ values[index] });
+            }
+        }
+        return result;
+    }
+
+    template <typename T, Helper::Conversion Target>
+    [[nodiscard]] constexpr std::vector<Helper::ConversionResult<double>>
+    conversion(std::span<const double> values)
+    {
+        std::vector<Helper::ConversionResult<double>> result;
+        result.reserve(values.size());
+        for (double value : values)
+        {
+            if constexpr (Target == Helper::Conversion::Temp)
+            {
+                result.push_back(calculate<T, Target>(Voltage{ value }));
+            }
+            else
+            {
+                result.push_back(calculate<T, Target>(Temperature{ value }));
+            }
         }
         return result;
     }
@@ -77,44 +95,119 @@ namespace Internal
     {
         if constexpr (sizeof...(T) > 1)
         {
-            std::tuple<Thermocouple::hook<Thermocouple::Result<T, double>, T>...> result;
-            std::apply([&](auto&... xs) { ((xs.value = Internal::calculate<Target, T>(value)), ...); }, result);
-            return result;
+            return std::tuple<Thermocouple::Result<T>...>{
+                Thermocouple::Result<T>{ calculate<T, Target>(value) }...
+            };
         }
         else
         {
-            // we know here that only one type is given
-            return Internal::calculate<Target, std::tuple_element_t<0, std::tuple<T...>>>(value);
+            return calculate<std::tuple_element_t<0, std::tuple<T...>>, Target>(value);
         }
     }
-} // namespace Internal
+}
 
 namespace UnitLiterals
 {
-    consteval auto operator""_Temp(long double d)
+    [[nodiscard]] consteval Temperature operator""_Temp(long double value)
     {
-        return Temperature{static_cast<Temperature::Type>(d)};
+        return Temperature{ static_cast<double>(value) };
     }
 
-    consteval auto operator""_mV(long double d)
+    [[nodiscard]] consteval Voltage operator""_mV(long double value)
     {
-        return Voltage{static_cast<Voltage::Type>(d)};
+        return Voltage{ static_cast<double>(value) };
     }
-} // namespace UnitLiterals
+
+    [[nodiscard]] consteval Celsius operator""_C(long double value)
+    {
+        return Celsius{ static_cast<double>(value) };
+    }
+
+    [[nodiscard]] consteval Kelvin operator""_K(long double value)
+    {
+        return Kelvin{ static_cast<double>(value) };
+    }
+
+    [[nodiscard]] consteval Fahrenheit operator""_F(long double value)
+    {
+        return Fahrenheit{ static_cast<double>(value) };
+    }
+
+    [[nodiscard]] consteval Millivolt operator""_milliV(long double value)
+    {
+        return Millivolt{ static_cast<double>(value) };
+    }
+}
 
 namespace Thermocouple
 {
     template <typename... T>
     [[nodiscard]] constexpr auto calculate(const auto& value)
     {
-        static_assert(sizeof...(T) > 0, "Please give an type as template parameter.");
-        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, Temperature>)
+        static_assert(sizeof...(T) > 0, "At least one thermocouple type is required.");
+        using InputType = std::remove_cvref_t<decltype(value)>;
+        if constexpr (std::is_same_v<InputType, Temperature> ||
+                      std::is_same_v<InputType, Celsius> ||
+                      std::is_same_v<InputType, Kelvin> ||
+                      std::is_same_v<InputType, Fahrenheit>)
         {
-            return Internal::calculation<Helper::Conversion::Volt, T...>(value);
+            double degrees = value();
+            if constexpr (std::is_same_v<InputType, Kelvin>)
+            {
+                degrees = value() - 273.15;
+            }
+            else if constexpr (std::is_same_v<InputType, Fahrenheit>)
+            {
+                degrees = (value() - 32.0) * 5.0 / 9.0;
+            }
+            return Internal::calculation<Helper::Conversion::Volt, T...>(Temperature{ degrees });
         }
         else
         {
-            return Internal::calculation<Helper::Conversion::Temp, T...>(value);
+            double millivolts = value();
+            return Internal::calculation<Helper::Conversion::Temp, T...>(Voltage{ millivolts });
         }
     }
-} // namespace Thermocouple
+
+    template <typename T>
+    [[nodiscard]] constexpr Helper::ConversionResult<double>
+    compensateColdJunction(Voltage measuredVoltage, Temperature coldJunctionTemperature)
+    {
+        const auto coldJunctionVoltage = calculate<T>(coldJunctionTemperature);
+        if (!coldJunctionVoltage)
+        {
+            return coldJunctionVoltage;
+        }
+
+        const auto compensated = calculate<T>(Voltage{ measuredVoltage() + coldJunctionVoltage.value() });
+        return compensated;
+    }
+
+    template <typename T, std::size_t Size>
+    [[nodiscard]] constexpr std::array<Helper::ConversionResult<double>, Size>
+    voltageToTemperature(const std::array<double, Size>& values)
+    {
+        return Internal::conversion<T, Helper::Conversion::Temp>(values);
+    }
+
+    template <typename T, std::size_t Size>
+    [[nodiscard]] constexpr std::array<Helper::ConversionResult<double>, Size>
+    temperatureToVoltage(const std::array<double, Size>& values)
+    {
+        return Internal::conversion<T, Helper::Conversion::Volt>(values);
+    }
+
+    template <typename T>
+    [[nodiscard]] std::vector<Helper::ConversionResult<double>>
+    voltageToTemperature(std::span<const double> values)
+    {
+        return Internal::conversion<T, Helper::Conversion::Temp>(values);
+    }
+
+    template <typename T>
+    [[nodiscard]] std::vector<Helper::ConversionResult<double>>
+    temperatureToVoltage(std::span<const double> values)
+    {
+        return Internal::conversion<T, Helper::Conversion::Volt>(values);
+    }
+}
