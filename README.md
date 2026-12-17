@@ -132,16 +132,26 @@ The following CMake options enable the selected tooling:
 | `ENABLE_DOXYGEN` | OFF | Add the `doxygen-docs` target; requires Doxygen and Graphviz |
 | `ENABLE_PCH`, `ENABLE_IPO` | OFF | Enable precompiled headers or interprocedural optimization |
 | `ENABLE_SBOM` | OFF | Install an experimental SPDX SBOM for the installed library; requires CMake 4.3 or newer |
+| `ENABLE_CPS` | OFF | Install Common Package Specification metadata alongside the existing CMake config; requires CMake 4.4 or newer |
+| `ENABLE_CMAKE_INSTRUMENTATION` | OFF | Capture build and test instrumentation with Ninja or Makefiles; requires CMake 4.4 or newer |
 
 Set options at configure time, for example `-DENABLE_BENCHMARKS=OFF` or
 `-DENABLE_SANITIZER_ADDRESS=ON`. Disabling tests or benchmarks also removes
 their respective Conan dependency. CMake 4.5 and newer require the appropriate
 `CMAKE_EXPERIMENTAL_GENERATE_SBOM` value from that CMake release. The
 `thermocouple_benchmark` executable can be run directly for timing results.
+Instrumentation summaries are written under the selected build directory's
+`instrumentation/` subdirectory.
+CI captures GCC coverage for the public headers and uploads the LCOV report.
+The installed CMake package is also checked with the consumer in `test/package-consumer`.
 
 Existing CMake presets cover Windows and Linux builds. Docker images are built
 using the scripts in `docker`; VS Code can open the project using the dev
 container configuration in `.devcontainer`.
+
+Optional formatting, workflow validation, and commit-message hooks are
+documented in [.githooks/README.md](.githooks/README.md). Hook installation is
+explicit and does not happen during configuration.
 
 ## To-Do
 - [ ] Make types configurable in CMake

@@ -10,9 +10,7 @@ IF(ENABLE_CPPCHECK)
             --suppress=missingInclude
             --enable=all
             --inline-suppr
-            --inconclusive
-            -i
-            ${CMAKE_SOURCE_DIR}/imgui/lib)
+            --inconclusive)
     ELSE()
         MESSAGE(SEND_ERROR "cppcheck requested but executable not found")
     ENDIF()

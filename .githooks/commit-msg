@@ -1,0 +1,122 @@
+#!/bin/sh
+
+# Installed through the commit-msg stage in .pre-commit-config.yaml.
+#
+# Deterministic lint and AI review:
+# - validate Conventional Commit syntax and any opted-in traceability policy
+# - when configured, hand the staged diff and commit subject to an AI reviewer
+# - require lint and any configured AI review to approve before commit
+#
+# This hook expects Python; configure an optional local runner via AI_REVIEW_CMD.
+# The runner must read the review prompt from stdin and print PASS on
+# success, or FAIL: <reason> on rejection.
+
+set -eu
+
+message_file=${1:-}
+agent_file=${AI_REVIEW_AGENT_FILE:-.ai/agents/commit-review.md}
+ai_review_cmd=${AI_REVIEW_CMD:-}
+python_cmd=${PYTHON:-python3}
+lint_script=.githooks/check_commit_message.py
+
+if [ -z "$message_file" ] || [ ! -f "$message_file" ]; then
+	echo "commit-msg hook: missing commit message file" >&2
+	exit 1
+fi
+
+subject=$(sed -n '1{s/[[:space:]]*$//;p;}' "$message_file")
+
+if [ -z "$subject" ]; then
+	echo "commit-msg hook: commit message subject is empty" >&2
+	exit 1
+fi
+
+if ! command -v "$python_cmd" >/dev/null 2>&1 && [ -z "${PYTHON:-}" ] && command -v python >/dev/null 2>&1; then
+	python_cmd=python
+fi
+
+if ! command -v "$python_cmd" >/dev/null 2>&1 || ! "$python_cmd" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
+	if [ -z "${PYTHON:-}" ] && [ "$python_cmd" = python3 ] && command -v python >/dev/null 2>&1 &&
+		python -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
+		python_cmd=python
+	else
+		echo "commit-msg hook: Python 3.10+ is unavailable via $python_cmd." >&2
+		echo "Set PYTHON to a Python 3.10+ executable." >&2
+		exit 1
+	fi
+fi
+
+if [ ! -f "$lint_script" ]; then
+	echo "commit-msg hook: missing linter at $lint_script" >&2
+	exit 1
+fi
+
+if ! "$python_cmd" "$lint_script" "$message_file"; then
+	echo "commit-msg hook: deterministic commit-message lint failed." >&2
+	exit 1
+fi
+
+if [ -z "$ai_review_cmd" ]; then
+	echo "commit-msg hook: warning: AI_REVIEW_CMD is not set; AI review is skipped." >&2
+	echo "Set AI_REVIEW_CMD to the path or name of a local review runner (no arguments)." >&2
+	echo "The runner must read the prompt from stdin and return PASS or FAIL: <reason>." >&2
+		echo "Example (shell): export AI_REVIEW_CMD=/path/to/your-review-wrapper" >&2
+	exit 0
+fi
+
+if [ ! -f "$agent_file" ]; then
+	echo "commit-msg hook: missing agent instructions at $agent_file" >&2
+	exit 1
+fi
+
+if git diff --cached --quiet --exit-code; then
+	# Nothing staged; let Git continue so the user can still adjust the commit.
+	exit 0
+fi
+
+staged_summary=$("$python_cmd" "$lint_script" "$message_file" --summary) || {
+	echo "commit-msg hook: could not summarize staged changes." >&2
+	exit 1
+}
+
+staged_diff=$(mktemp)
+trap 'rm -f "$staged_diff"' EXIT HUP INT TERM
+
+git diff --cached --no-color --unified=0 > "$staged_diff"
+
+review_result=$(
+	{
+		printf '%s\n' 'You are the commit-review AI agent.'
+		printf '%s\n\n' 'Agent instructions:'
+		cat "$agent_file"
+		printf '\n%s\n' 'Task:'
+		printf '%s\n' 'Review whether the commit message covers the staged diff and whether any trace links are relevant.'
+		printf '%s\n' 'Deterministic lint, including any opted-in traceability policy, has passed.'
+		printf '\n%s\n' 'Commit message:'
+		cat "$message_file"
+		printf '\n%s\n' 'Staged change summary:'
+		printf '%s\n' "$staged_summary"
+		printf '\n%s\n' 'Staged diff:'
+		cat "$staged_diff"
+	} | "$ai_review_cmd" 2>&1
+)
+
+if printf '%s' "$review_result" | grep -q '^PASS$'; then
+	exit 0
+fi
+
+cat >&2 <<EOF
+commit-msg hook: AI review rejected the commit message.
+
+Subject:
+  $subject
+
+Agent output:
+$review_result
+
+Suggested action:
+  Reword the commit message or update the staged diff so the subject
+  clearly covers the change.
+EOF
+
+exit 1

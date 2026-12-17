@@ -7,8 +7,8 @@ FROM ubuntu:24.04 as cpp-docker-common
 COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG CLANG_COMPILER_VERSION=17
-ARG CMAKE_VERSION=4.0.0
+ARG CLANG_COMPILER_VERSION=19
+ARG CMAKE_VERSION=4.4.3
 ENV PATH="${PATH}:/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:"
 
 RUN apt-get update && apt-get -y dist-upgrade && apt-get -y install --fix-missing \
@@ -21,6 +21,7 @@ RUN apt-get update && apt-get -y dist-upgrade && apt-get -y install --fix-missin
   graphviz \
   git \
   lsb-release \
+  lcov \
   ninja-build \
   pipx \
   python3 \

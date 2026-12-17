@@ -57,6 +57,9 @@ ENABLE_DOXYGEN()
 # allow for static analysis options
 INCLUDE(cmake/StaticAnalyzers.cmake)
 
+INCLUDE(cmake/Instrumentation.cmake)
+ENABLE_CMAKE_INSTRUMENTATION()
+
 # Very basic PCH example
 IF(ENABLE_PCH)
     # This sets a global PCH parameter, each project will build its own PCH, which is a good idea if any #define's change
@@ -102,6 +105,16 @@ INSTALL(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/ThermocoupleCalculatorConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/ThermocoupleCalculatorConfigVersion.cmake"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/ThermocoupleCalculator")
+
+IF(ENABLE_CPS)
+    IF(CMAKE_VERSION VERSION_LESS 4.4)
+        MESSAGE(FATAL_ERROR "ENABLE_CPS requires CMake 4.4 or newer")
+    ENDIF()
+    INSTALL(PACKAGE_INFO ThermocoupleCalculator
+            EXPORT ThermocoupleCalculatorTargets
+            VERSION "${PROJECT_VERSION}"
+            DEFAULT_TARGETS ThermocoupleCalculator)
+ENDIF()
 
 IF(ENABLE_SBOM)
     IF(CMAKE_VERSION VERSION_LESS 4.3)

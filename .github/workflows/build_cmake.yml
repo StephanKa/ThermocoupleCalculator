@@ -42,6 +42,41 @@ jobs:
           cmake -S . -B build/sbom -DENABLE_TESTING=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_SBOM=ON
           cmake --install build/sbom --prefix "$RUNNER_TEMP/thermocouple-install"
           test -n "$(find "$RUNNER_TEMP/thermocouple-install" -name '*.spdx*' -print -quit)"
+      - name: Build and run installed package consumer
+        run: |
+          cmake -S test/package-consumer -B build/package-consumer -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/thermocouple-install"
+          cmake --build build/package-consumer
+          ./build/package-consumer/package-consumer
+
+  instrumentation:
+    name: Verify CMake instrumentation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+      - name: Install CMake and Ninja
+        run: |
+          uv tool install cmake==4.4.3
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+      - name: Build with instrumentation
+        run: |
+          cmake -S . -B build/instrumented -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTING=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_CMAKE_INSTRUMENTATION=ON -DENABLE_CPS=ON
+          cmake --build build/instrumented
+          test -s build/instrumented/instrumentation/postCMakeBuild/summary.md
+      - name: Verify installed CPS package
+        run: |
+          cmake --install build/instrumented --prefix "$RUNNER_TEMP/thermocouple-cps"
+          cmake -S test/package-consumer -B build/cps-consumer -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/thermocouple-cps" -DEXPECT_CPS=ON
+          cmake --build build/cps-consumer
+          ./build/cps-consumer/package-consumer
+          cmake -S test/package-consumer -B build/classic-consumer -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/thermocouple-cps" -DEXPECT_CLASSIC=ON
+          cmake --build build/classic-consumer
+          ./build/classic-consumer/package-consumer
 
   linux:
     name: ${{ matrix.os }}, ${{ matrix.compiler.name }}, ${{ matrix.buildtype }}
@@ -128,6 +163,23 @@ jobs:
     - name: Test
       shell: bash
       run: ctest --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }} --output-on-failure --no-tests=error
+
+    - name: Capture coverage
+      if: ${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'debug' }}
+      shell: bash
+      run: |
+        sudo apt-get install -y lcov
+        lcov --capture --directory build/debug/gcc-13-debug --output-file coverage-all.info
+        lcov --extract coverage-all.info "$GITHUB_WORKSPACE/include/*" --output-file coverage.info
+        lcov --list coverage.info
+
+    - name: Upload coverage
+      if: ${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'debug' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-gcc-13
+        path: coverage.info
+        if-no-files-found: error
 
   windows:
     name: ${{ matrix.os }}, ${{ matrix.buildtype }}

@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.25)
+project(ThermocoupleConsumer LANGUAGES CXX)
+
+if(EXPECT_CLASSIC)
+    find_package(ThermocoupleCalculator CONFIG REQUIRED CONFIGS ThermocoupleCalculatorConfig.cmake)
+else()
+    find_package(ThermocoupleCalculator CONFIG REQUIRED)
+endif()
+if(EXPECT_CPS AND NOT ThermocoupleCalculator_CONFIG MATCHES "\\.cps$")
+    message(FATAL_ERROR "Expected CPS package, found ${ThermocoupleCalculator_CONFIG}")
+endif()
+add_executable(package-consumer main.cpp)
+target_link_libraries(package-consumer PRIVATE ThermocoupleCalculator::ThermocoupleCalculator)
