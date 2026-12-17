@@ -7,7 +7,10 @@
 using namespace UnitLiterals;
 
 static_assert(Thermocouple::calculate<TypeK>(4.096_mV).value_or(-1000.0) > 99.9);
-static_assert(Thermocouple::calculate<TypeK>(-118.5_Temp).value_or(-1000.0) < -4.0);
+static_assert(Thermocouple::calculate<TypeK>(Temperature{ -118.5 }).value_or(-1000.0) < -4.0);
+static_assert(Thermocouple::calculate<TypeB>(Voltage{ 0.5 }).has_value());
+static_assert(Thermocouple::calculate<TypeB>(Temperature{ 300.0 }).has_value());
+static_assert(!Thermocouple::calculate<TypeB>(Voltage{ 0.0 }).has_value());
 
 TEST_CASE("core - strict Type K reference points")
 {

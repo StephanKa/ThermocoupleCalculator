@@ -249,7 +249,8 @@ namespace ThermocoupleDetails
 template <class TypeConversion, Helper::Conversion Type>
 [[nodiscard]] constexpr Helper::ConversionResult<double> conversion(const auto& value)
 {
-    if (!std::isfinite(value()))
+    if (!(value() >= std::numeric_limits<double>::lowest() &&
+          value() <= std::numeric_limits<double>::max()))
     {
 #if defined(__cpp_lib_expected) && __cplusplus >= 202302L
         return std::unexpected(Helper::ConversionError::InvalidInput);
@@ -258,24 +259,34 @@ template <class TypeConversion, Helper::Conversion Type>
 #endif
     }
 
-    using Negative = typename TypeConversion::Negative;
-    using Positive = typename TypeConversion::Positive;
-
-    if (value() >= Negative::LIMITS.LOWER && value() <= Negative::LIMITS.UPPER)
+    if constexpr (requires { TypeConversion::LIMITS; TypeConversion::COEFFICIENT; })
     {
-        return calculation<decltype(Negative::COEFFICIENT), Type>(Negative::COEFFICIENT, value);
-    }
-    if (value() >= Positive::LIMITS.LOWER && value() <= Positive::LIMITS.UPPER)
-    {
-        double result = calculation<decltype(Positive::COEFFICIENT), Type>(Positive::COEFFICIENT, value);
-        if constexpr (Type == Helper::Conversion::Volt &&
-                      ThermocoupleDetails::HasExponentialCorrection<Positive>)
+        if (value() >= TypeConversion::LIMITS.LOWER && value() <= TypeConversion::LIMITS.UPPER)
         {
-            const double delta = value() - Positive::ALPHA_COEFFICIENT[2];
-            result += Positive::ALPHA_COEFFICIENT[0] *
-                      Helper::Math::exp(Positive::ALPHA_COEFFICIENT[1] * delta * delta);
+            return calculation<decltype(TypeConversion::COEFFICIENT), Type>(TypeConversion::COEFFICIENT, value);
         }
-        return result;
+    }
+    else
+    {
+        using Negative = typename TypeConversion::Negative;
+        using Positive = typename TypeConversion::Positive;
+
+        if (value() >= Negative::LIMITS.LOWER && value() <= Negative::LIMITS.UPPER)
+        {
+            return calculation<decltype(Negative::COEFFICIENT), Type>(Negative::COEFFICIENT, value);
+        }
+        if (value() >= Positive::LIMITS.LOWER && value() <= Positive::LIMITS.UPPER)
+        {
+            double result = calculation<decltype(Positive::COEFFICIENT), Type>(Positive::COEFFICIENT, value);
+            if constexpr (Type == Helper::Conversion::Volt &&
+                          ThermocoupleDetails::HasExponentialCorrection<Positive>)
+            {
+                const double delta = value() - Positive::ALPHA_COEFFICIENT[2];
+                result += Positive::ALPHA_COEFFICIENT[0] *
+                          Helper::Math::exp(Positive::ALPHA_COEFFICIENT[1] * delta * delta);
+            }
+            return result;
+        }
     }
 
 #if defined(__cpp_lib_expected) && __cplusplus >= 202302L

@@ -24,6 +24,25 @@ jobs:
         shell: bash
         run: cd docker && ./build-dev-image.sh
 
+  sbom:
+    name: Generate SPDX SBOM
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+      - name: Install CMake
+        run: |
+          uv tool install cmake==4.3.0
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Configure and install
+        run: |
+          cmake -S . -B build/sbom -DENABLE_TESTING=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_SBOM=ON
+          cmake --install build/sbom --prefix "$RUNNER_TEMP/thermocouple-install"
+          test -n "$(find "$RUNNER_TEMP/thermocouple-install" -name '*.spdx*' -print -quit)"
+
   linux:
     name: ${{ matrix.os }}, ${{ matrix.compiler.name }}, ${{ matrix.buildtype }}
     runs-on: ${{ matrix.os }}
@@ -47,6 +66,13 @@ jobs:
         path: ${{ env.CONAN_HOME }}
         key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-${{ hashFiles('conanfile.py') }}
 
+    - name: Cache compiler results
+      uses: actions/cache@v6.1.0
+      with:
+        path: ~/.cache/ccache
+        key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-${{ hashFiles('include/*.h', '**/*.cpp', 'CMakeLists.txt', 'cmake/*.cmake') }}
+        restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-
+
     - uses: astral-sh/setup-uv@v10.4.2
       with:
         version: latest-known
@@ -56,7 +82,7 @@ jobs:
       if: ${{ startsWith(matrix.compiler.name, 'Clang') }}
       run:   |
              sudo apt-get update
-             sudo apt-get install -y ninja-build
+             sudo apt-get install -y ninja-build ccache
              curl -fsSL https://apt.llvm.org/llvm.sh -o llvm.sh
              sudo bash llvm.sh ${{ matrix.compiler.version }}
       shell: bash
@@ -65,7 +91,12 @@ jobs:
       if: ${{ startsWith(matrix.compiler.name, 'GCC') }}
       run:   |
              sudo apt-get update
-             sudo apt-get install -y ninja-build ${{ matrix.compiler.pkgs }}
+             sudo apt-get install -y ninja-build ccache ${{ matrix.compiler.pkgs }}
+      shell: bash
+
+    - name: Install documentation tools
+      if: ${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'release' }}
+      run: sudo apt-get install -y doxygen graphviz
       shell: bash
 
     - name: Install conan
@@ -78,12 +109,21 @@ jobs:
       # Use a bash shell so we can use the same syntax for environment variable
       # access regardless of the host operating system
       shell: bash
-      run: cmake --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }}
+      run: >-
+        cmake --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }}
+        -DENABLE_PCH=${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'release' && 'ON' || 'OFF' }}
+        -DENABLE_IPO=${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'release' && 'ON' || 'OFF' }}
+        -DENABLE_DOXYGEN=${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'release' && 'ON' || 'OFF' }}
 
     - name: Build
       shell: bash
       # Execute the build.  You can specify a specific target with "--target <NAME>"
       run:  cmake --build --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }}
+
+    - name: Build documentation
+      if: ${{ matrix.compiler.preset == 'gcc-13' && matrix.buildtype == 'release' }}
+      shell: bash
+      run: cmake --build --preset ${{ matrix.compiler.preset }}-${{ matrix.buildtype }} --target doxygen-docs
 
     - name: Test
       shell: bash

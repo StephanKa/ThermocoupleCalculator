@@ -4,6 +4,8 @@
 
 FROM ubuntu:24.04 as cpp-docker-common
 
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
+
 ARG DEBIAN_FRONTEND=noninteractive
 ARG CLANG_COMPILER_VERSION=17
 ARG CMAKE_VERSION=4.0.0
@@ -78,7 +80,7 @@ WORKDIR /home/${DEV_USER}
 RUN sed -i 's/\\h/docker/;s/01;32m/01;33m/' /home/${DEV_USER}/.bashrc \
   && mkdir /home/${DEV_USER}/git
 
-RUN pipx install conan
+RUN uv tool install 'conan>=2,<3'
 
 
 FROM cpp-docker-common as cpp-docker-ci
@@ -95,5 +97,5 @@ RUN groupadd -f -g 1000 ${CI_USER} && \
 
 COPY ccache.conf /etc/.
 USER ${CI_USER}
-RUN pipx install conan
+RUN uv tool install 'conan>=2,<3'
 WORKDIR /home/${CI_USER}

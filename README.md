@@ -91,8 +91,51 @@ auto result = Thermocouple::compensateColdJunction<TypeK>(
 Temperature or voltage values outside the selected range return a conversion error instead of
 a numeric sentinel. NaN and infinity values are invalid inputs.
 
-The build defaults to C++23 when supported. Override it with `-DCXX_STANDARD=20` or
-`-DCXX_STANDARD=23`. Building the example requires a standard library with `std::format` support.
+## Build and tooling
+
+The project uses C++23, CMake 3.25 or newer, Ninja, and Conan 2. A compiler and
+standard library with `std::format` support are required. On Windows, run the
+commands from a Visual Studio developer prompt; on Linux, use GCC 13 or newer
+or a recent Clang with a compatible standard library.
+
+```sh
+uv tool install 'conan>=2,<3'
+conan profile detect
+cmake -S . -B build/local -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/local
+ctest --test-dir build/local --output-on-failure
+cmake --install build/local --prefix build/package
+```
+
+Run `conan profile detect` only when creating the default profile for the first time.
+The configure step obtains Catch2 and Google Benchmark through Conan. The
+installed header-only library is available to CMake consumers as
+`ThermocoupleCalculator::ThermocoupleCalculator`. The package version is
+`0.0.0` until the project defines a release version.
+
+The following CMake options enable the selected tooling:
+
+| Option | Default | Purpose |
+|---|---|---|
+| `ENABLE_TESTING` | ON | Build Catch2 tests and register CTest cases |
+| `ENABLE_BENCHMARKS` | ON | Build conversion benchmarks and a CTest smoke test |
+| `ENABLE_CACHE` | ON | Use ccache or sccache when available (`CACHE_OPTION` selects one) |
+| `ENABLE_CPPCHECK`, `ENABLE_CLANG_TIDY`, `ENABLE_INCLUDE_WHAT_YOU_USE` | OFF | Enable static analyzers |
+| `ENABLE_SANITIZER_ADDRESS`, `ENABLE_SANITIZER_UNDEFINED_BEHAVIOR` | OFF | Enable sanitizers on supported compilers |
+| `ENABLE_COVERAGE` | OFF | Enable GCC/Clang coverage instrumentation |
+| `ENABLE_DOXYGEN` | OFF | Add the `doxygen-docs` target; requires Doxygen and Graphviz |
+| `ENABLE_PCH`, `ENABLE_IPO` | OFF | Enable precompiled headers or interprocedural optimization |
+| `ENABLE_SBOM` | OFF | Install an experimental SPDX SBOM for the installed library; requires CMake 4.3 or newer |
+
+Set options at configure time, for example `-DENABLE_BENCHMARKS=OFF` or
+`-DENABLE_SANITIZER_ADDRESS=ON`. Disabling tests or benchmarks also removes
+their respective Conan dependency. CMake 4.5 and newer require the appropriate
+`CMAKE_EXPERIMENTAL_GENERATE_SBOM` value from that CMake release. The
+`thermocouple_benchmark` executable can be run directly for timing results.
+
+Existing CMake presets cover Windows and Linux builds. Docker images are built
+using the scripts in `docker`; VS Code can open the project using the dev
+container configuration in `.devcontainer`.
 
 ## To-Do
 - [ ] Make types configurable in CMake

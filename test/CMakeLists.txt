@@ -10,15 +10,7 @@ TARGET_INCLUDE_DIRECTORIES(tests PRIVATE ../include)
 CATCH_DISCOVER_TESTS(
         tests
         TEST_PREFIX
-        unittests.
-        REPORTER
-        JUnit
-        OUTPUT_DIR
-        .
-        OUTPUT_PREFIX
-        unittests.
-        OUTPUT_SUFFIX
-        .xml)
+        unittests.)
 
 ADD_CUSTOM_COMMAND(TARGET tests POST_BUILD
                    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:tests> ${CMAKE_BINARY_DIR}/install/bin/$<TARGET_FILE_NAME:tests>)

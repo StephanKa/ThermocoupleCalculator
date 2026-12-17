@@ -1,0 +1,7 @@
+option(ENABLE_TESTING "Build unit tests" ON)
+option(ENABLE_BENCHMARKS "Build conversion benchmarks" ON)
+option(ENABLE_CACHE "Use a compiler cache when available" ON)
+option(ENABLE_SBOM "Generate an experimental SPDX SBOM during installation" OFF)
+option(ENABLE_PCH "Use precompiled headers for project executables" OFF)
+option(THERMOCOUPLE_USE_CONAN_PROVIDER "Resolve dependencies with the CMake Conan provider" ON)
+mark_as_advanced(THERMOCOUPLE_USE_CONAN_PROVIDER)
